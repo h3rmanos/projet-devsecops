@@ -1,0 +1,103 @@
+name: CI main
+
+on:
+  push:
+    branches: [main]
+    # un changement de deploiement ne change pas l'image : pas de nouveau build
+    paths-ignore:
+      - "deploy/**"
+
+# ecriture : pour commiter le nouveau tag
+permissions:
+  contents: write
+
+# un seul build a la fois, pour ne pas pousser 2 tags en meme temps
+concurrency:
+  group: ci-main
+
+env:
+  AWS_REGION: us-east-1
+  ECR_REPOSITORY: flask-demo
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Connexion AWS
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-session-token: ${{ secrets.AWS_SESSION_TOKEN }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Connexion ECR
+        id: ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      # builder docker-container, necessaire pour la provenance
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Build et push
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: true
+          tags: ${{ steps.ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ github.sha }}
+          build-args: APP_VERSION=${{ github.sha }}
+          provenance: mode=max
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # IMAGE = nom complet avec le digest, reutilise par les etapes suivantes
+      - name: Digest
+        env:
+          REGISTRY: ${{ steps.ecr.outputs.registry }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          echo "IMAGE=$REGISTRY/$ECR_REPOSITORY@$DIGEST" >> "$GITHUB_ENV"
+          echo "Tag : \`$GITHUB_SHA\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Digest : \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+
+      # echec si une faille CRITICAL a un correctif disponible
+      - name: Scan Trivy
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ${{ env.IMAGE }}
+          severity: CRITICAL
+          ignore-unfixed: true
+          exit-code: "1"
+
+      - name: SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ env.IMAGE }}
+          format: cyclonedx-json
+          artifact-name: sbom.cyclonedx.json
+
+      - name: Lire la provenance
+        run: docker buildx imagetools inspect "$IMAGE" --format '{{ json .Provenance }}' > provenance.json
+
+      - name: Garder la provenance
+        uses: actions/upload-artifact@v7
+        with:
+          name: provenance
+          path: provenance.json
+
+      # ne s'execute que si tout ce qui precede a reussi
+      - name: Nouveau tag pour staging
+        run: |
+          yq -i ".images[0].newTag = \"$GITHUB_SHA\"" deploy/staging/kustomization.yaml
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add deploy/staging/kustomization.yaml
+          if git diff --cached --quiet; then
+            echo "Tag deja a jour"
+          else
+            git commit -m "chore(staging): flask-demo -> $GITHUB_SHA"
+            git push
+          fi
