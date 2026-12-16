@@ -1,0 +1,66 @@
+name: PR checks
+
+on:
+  pull_request:
+    branches: [main]
+
+# lecture seule ; pull-requests est demande par Gitleaks
+permissions:
+  contents: read
+  pull-requests: read
+
+# 4 jobs independants : ils tournent en parallele
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: app/requirements*.txt
+      - run: pip install -r app/requirements-dev.txt
+      - name: Lint
+        run: ruff check app
+      - name: Tests et couverture
+        run: pytest app --cov=app --cov-report=term --cov-fail-under=80
+
+  security:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: app/requirements*.txt
+      - run: pip install -r app/requirements-dev.txt
+      # le fichier de tests est exclu : Bandit signale les assert
+      - name: Bandit
+        run: bandit -r app -x app/test_app.py
+
+  dependencies:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: app/requirements*.txt
+      - run: pip install -r app/requirements-dev.txt
+      - name: pip-audit
+        run: pip-audit -r app/requirements.txt
+
+  secrets:
+    runs-on: ubuntu-latest
+    steps:
+      # fetch-depth 0 : tout l'historique, pas seulement le dernier commit
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Gitleaks
+        uses: gitleaks/gitleaks-action@v3
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
