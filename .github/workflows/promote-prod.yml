@@ -1,0 +1,46 @@
+name: Promote prod
+
+# lance a la main depuis l'onglet Actions
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  promote:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+
+      # on reprend le tag deja teste en staging : l'image n'est pas reconstruite
+      - name: Lire le tag de staging
+        id: staging
+        run: |
+          TAG=$(yq '.images[0].newTag' deploy/staging/kustomization.yaml)
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Ecrire le tag dans prod
+        env:
+          TAG: ${{ steps.staging.outputs.tag }}
+        run: yq -i ".images[0].newTag = \"$TAG\"" deploy/prod/kustomization.yaml
+
+      # ouvre la PR, sans jamais la fusionner
+      - name: Ouvrir la Pull Request
+        uses: peter-evans/create-pull-request@v8
+        with:
+          base: main
+          branch: promote/prod-${{ steps.staging.outputs.tag }}
+          add-paths: deploy/prod/kustomization.yaml
+          commit-message: "chore(prod): flask-demo -> ${{ steps.staging.outputs.tag }}"
+          title: "Promotion en production : ${{ steps.staging.outputs.tag }}"
+          body: |
+            Image testee en staging, a deployer en production.
+
+            - Tag : `${{ steps.staging.outputs.tag }}`
+            - L'image n'est pas reconstruite.
+
+            A relire avant de fusionner. Argo CD deploiera ensuite flask-prod.
