@@ -1,0 +1,8 @@
+# Journal d'usage de l'IA
+
+| Date et étape | Outil IA et objectif du prompt | Ce que j'ai retenu | Ce que j'ai vérifié, modifié ou rejeté |
+|---|---|---|---|
+| 16/12/2026, fiche 2 | Claude : créer le dossier du projet et y recopier les fichiers fournis par le prof et le .gitignore des consignes | Le .venv sépare les paquets du projet du reste du PC. | J'ai lancé pytest (2 passed) et ruff moi-même. |
+| 16/12/2026, fiche 2 | Claude : écrire l'endpoint /about dans app.py | @app.get donne l'adresse, la fonction en dessous renvoie la réponse en JSON. | J'ai lancé l'appli avec flask run et ouvert / dans le navigateur. |
+| 16/12/2026, fiche 2 | Claude : écrire les tests test_about et test_page_inconnue dans test_app.py | assert vérifie un résultat. Une page qui n'existe pas renvoie 404. | J'ai ouvert /test dans le navigateur : Not Found. pytest lancé par Claude : 4 passed. |
+| 16/12/2026, fiche 2 | Claude : écrire le Dockerfile et le .dockerignore (usage de l'IA autorisé à l'oral par le prof pour la tâche 2), construire et tester l'image | La première étape installe les paquets, l'image finale ne garde que le nécessaire. | J'ai lancé le conteneur et ouvert localhost:8080 : la version affichée est local. |
