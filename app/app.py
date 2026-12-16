@@ -18,3 +18,6 @@ def healthz():
 @app.get("/about")
 def about():
     return jsonify(project="projet-devsecops", author="Daniel"), 200
+
+
+FAUX_JETON = "ghp_y5UiXWWssk3Vg1asZoonCRZIGCKohYQFHe6C"
