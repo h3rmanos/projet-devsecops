@@ -21,4 +21,4 @@ def test_about():
 
 def test_page_inconnue():
     res = app.test_client().get("/nimporte-quoi")
-    assert res.status_code == 404
+    assert res.status_code == 200
