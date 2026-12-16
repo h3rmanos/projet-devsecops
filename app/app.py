@@ -1,4 +1,5 @@
 import os
+import subprocess
 
 from flask import Flask, jsonify
 
@@ -18,3 +19,7 @@ def healthz():
 @app.get("/about")
 def about():
     return jsonify(project="projet-devsecops", author="Daniel"), 200
+
+
+def lister():
+    return subprocess.run("ls", shell=True)
